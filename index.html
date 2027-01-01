@@ -92,42 +92,50 @@
       font-size: 0.88rem;
       cursor: pointer;
     }
-    .dir-toggle {
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 9px 10px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #1e40af; }
+    button.secondary {
+      background: #0f766e;
+    }
+    button.secondary:hover { background: #115e59; }
+    .radio-group {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
       background: #e2e8f0;
       padding: 4px;
-      border-radius: 7px;
+      border-radius: 6px;
     }
-    .dir-btn {
-      background: transparent;
-      color: var(--text);
-      border: none;
-      padding: 7px 8px;
-      border-radius: 5px;
-      font-size: 0.83rem;
+    .radio-btn {
+      text-align: center;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
+      user-select: none;
       transition: all 0.15s;
     }
-    .dir-btn.active {
+    .radio-btn.active {
       background: #ffffff;
       color: var(--primary);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
-    button.primary-btn {
-      background: var(--primary);
-      color: white;
-      border: none;
-      padding: 9px 12px;
-      border-radius: 6px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    button.primary-btn:hover { background: #1e40af; }
     .readout {
       background: #ffffff;
       border: 1px solid var(--border);
@@ -150,7 +158,7 @@
 <body>
   <div class="container">
     <h1>Μαγνητική Εστίαση Παράλληλης Δέσμης Ηλεκτρονίων</h1>
-    <p class="subtitle">Διαδραστική προσομοίωση σύγκλισης στο σημείο E(0, +R) για πεδίο προς τα έξω (⊙) ή στο E'(0, -R) για πεδίο προς τα μέσα (⊗) όταν r = R.</p>
+    <p class="subtitle">Διαδραστική προσομοίωση με κινούμενα ηλεκτρόνια, εναλλαγή φοράς πεδίου B και δυναμικό ρόμβο OACE.</p>
 
     <div class="layout">
       <canvas id="simCanvas" width="660" height="530"></canvas>
@@ -158,11 +166,11 @@
       <div class="controls">
         <div class="control-group">
           <div class="control-header">
-            <span>Φορά μαγνητικού πεδίου B</span>
+            <span>Φορά Μαγνητικού Πεδίου B</span>
           </div>
-          <div class="dir-toggle">
-            <button type="button" id="btnOut" class="dir-btn active">Προς τα έξω (⊙)</button>
-            <button type="button" id="btnIn" class="dir-btn">Προς τα μέσα (⊗)</button>
+          <div class="radio-group">
+            <div class="radio-btn active" id="dirOutBtn" data-dir="1">Προς τα έξω (⊙)</div>
+            <div class="radio-btn" id="dirInBtn" data-dir="-1">Προς τα μέσα (⊗)</div>
           </div>
         </div>
 
@@ -182,7 +190,10 @@
           <input type="range" id="fieldSlider" min="0.50" max="2.00" step="0.01" value="1.00" />
         </div>
 
-        <button type="button" class="primary-btn" id="focusBtn">Συνθήκη Εστίασης (r = R)</button>
+        <div class="btn-row">
+          <button id="focusBtn">Εστίαση (r = R)</button>
+          <button id="playPauseBtn" class="secondary">Παύση (⏸)</button>
+        </div>
 
         <hr style="border: 0; border-top: 1px solid #cbd5e1; margin: 2px 0;" />
 
@@ -201,7 +212,7 @@
 
         <label class="checkbox-row">
           <input type="checkbox" id="rhombusToggle" checked />
-          <span>Εμφάνιση ρόμβου &amp; κέντρου C</span>
+          <span>Εμφάνιση ρόμβου OACE &amp; κέντρου C</span>
         </label>
 
         <label class="checkbox-row">
@@ -225,21 +236,23 @@
     const rhombusToggle = document.getElementById("rhombusToggle");
     const beamToggle = document.getElementById("beamToggle");
     const focusBtn = document.getElementById("focusBtn");
-    const btnOut = document.getElementById("btnOut");
-    const btnIn = document.getElementById("btnIn");
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const dirOutBtn = document.getElementById("dirOutBtn");
+    const dirInBtn = document.getElementById("dirInBtn");
 
     const speedVal = document.getElementById("speedVal");
     const fieldVal = document.getElementById("fieldVal");
     const y0Val = document.getElementById("y0Val");
     const statusBox = document.getElementById("statusBox");
 
-    // dir = +1: B προς τα έξω (⊙) -> εκτροπή προς τα πάνω, εστίαση στο E(0, +R)
-    // dir = -1: B προς τα μέσα (⊗) -> εκτροπή προς τα κάτω, εστίαση στο E'(0, -R)
-    let fieldDir = 1;
-
     const R_px = 140;
     const originX = 350;
     const originY = 265;
+
+    let fieldDir = 1; // +1: προς τα έξω (⊙), -1: προς τα μέσα (⊗)
+    let isPlaying = true;
+    let simTime = 0;
+    let lastTimestamp = null;
 
     function toCanvasX(x) { return originX + x * R_px; }
     function toCanvasY(y) { return originY - y * R_px; }
@@ -265,71 +278,142 @@
       ctx.restore();
     }
 
-    // Υπολογισμός τροχιάς για y0 σε [-1, 1], ακτίνα r και φορά πεδίου dir (+1 έξω, -1 μέσα)
-    function traceRay(y0, r, dir, color, lineWidth = 2, drawExitArrow = true) {
+    function drawElectronDot(x, y, color, radius = 4.2) {
       ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = lineWidth;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 1.5, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Χρησιμοποιούμε συμμετρία: μετασχηματίζουμε y' = dir * y0 ώστε η εκτροπή να είναι πάντα προς +y'
-      const y0_eff = dir * y0;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
 
-      // 1. Οριακή ακτίνα στην πλευρά της εστίασης (y0_eff = +1): εφαπτομενική χωρίς εκτροπή
-      if (y0_eff >= 0.999) {
-        const py = toCanvasY(dir * 1);
-        drawArrow(toCanvasX(-1.9), py, toCanvasX(1.55), py, color, lineWidth);
-        ctx.restore();
-        return { exitAngleDeg: 0, exitX: 0, exitY: dir * 1 };
+      // Σύμβολο "-" στο κέντρο του ηλεκτρονίου
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x - radius * 0.55, y);
+      ctx.lineTo(x + radius * 0.55, y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Υπολογισμός γεωμετρίας τροχιάς (στο σύστημα όπου η εκτροπή είναι προς τα πάνω, s = +1)
+    function computeRayGeometry(y0, r) {
+      const xStart = -1.9;
+      const exitStraightLen = 0.55; // μήκος ευθύγραμμου τμήματος εξόδου σε μονάδες R
+
+      // 1. Άνω οριακή ακτίνα y0 = +1 (εφαπτομενική, καμία εκτροπή)
+      if (y0 >= 0.999) {
+        const L_total = 1.55 - xStart;
+        return {
+          type: "tangent_top",
+          exitAngleDeg: 0,
+          totalLength: L_total,
+          samplePoint(sDist) {
+            const x = xStart + sDist;
+            return { x, y: 1 };
+          },
+          drawPath(color, lw) {
+            drawArrow(toCanvasX(xStart), toCanvasY(1), toCanvasX(1.55), toCanvasY(1), color, lw);
+          }
+        };
       }
 
-      // 2. Οριακή ακτίνα στην απέναντι πλευρά (y0_eff = -1): εφαπτομενική είσοδος στο (0, -dir)
-      if (y0_eff <= -0.999) {
-        const yStart = -dir * 1;
-        const cy = yStart + dir * r;
-
-        ctx.beginPath();
-        ctx.moveTo(toCanvasX(-1.9), toCanvasY(yStart));
-        ctx.lineTo(toCanvasX(0), toCanvasY(yStart));
-        ctx.stroke();
+      // 2. Κάτω οριακή ακτίνα y0 = -1 (εισέρχεται εφαπτομενικά στο (0, -1))
+      if (y0 <= -0.999) {
+        const cy = -1 + r;
+        const L1 = 0 - xStart; // από -1.9 έως 0
 
         if (r <= 1.0001) {
-          ctx.beginPath();
-          if (dir === 1) {
-            ctx.arc(toCanvasX(0), toCanvasY(cy), r * R_px, Math.PI / 2, -Math.PI / 2, true);
-          } else {
-            ctx.arc(toCanvasX(0), toCanvasY(cy), r * R_px, -Math.PI / 2, Math.PI / 2, false);
-          }
-          ctx.stroke();
+          const L2 = Math.PI * r; // ημικύκλιο
+          const L3 = 0.75; // έξοδος προς τα αριστερά
+          const yExit = -1 + 2 * r;
+          return {
+            type: "tangent_bottom_semi",
+            exitAngleDeg: 180,
+            totalLength: L1 + L2 + L3,
+            samplePoint(sDist) {
+              if (sDist <= L1) {
+                return { x: xStart + sDist, y: -1 };
+              } else if (sDist <= L1 + L2) {
+                const theta = (sDist - L1) / r; // 0 έως pi
+                return {
+                  x: r * Math.sin(theta),
+                  y: cy - r * Math.cos(theta)
+                };
+              } else {
+                const d = sDist - L1 - L2;
+                return { x: -d, y: yExit };
+              }
+            },
+            drawPath(color, lw) {
+              ctx.save();
+              ctx.strokeStyle = color;
+              ctx.lineWidth = lw;
+              ctx.beginPath();
+              ctx.moveTo(toCanvasX(xStart), toCanvasY(-1));
+              ctx.lineTo(toCanvasX(0), toCanvasY(-1));
+              ctx.stroke();
 
-          const exitY = yStart + dir * 2 * r;
-          if (drawExitArrow) {
-            drawArrow(toCanvasX(0), toCanvasY(exitY), toCanvasX(-0.75), toCanvasY(exitY), color, lineWidth);
-          }
-          ctx.restore();
-          return { exitAngleDeg: 180, exitX: 0, exitY };
+              ctx.beginPath();
+              ctx.arc(toCanvasX(0), toCanvasY(cy), r * R_px, Math.PI / 2, -Math.PI / 2, true);
+              ctx.stroke();
+              drawArrow(toCanvasX(0), toCanvasY(yExit), toCanvasX(-L3), toCanvasY(yExit), color, lw);
+              ctx.restore();
+            }
+          };
         } else {
-          // Τομή κύκλου x^2 + (y - cy)^2 = r^2 με x^2 + y^2 = 1
           const yExit = (1 - r * r + cy * cy) / (2 * cy);
           const xExit = Math.sqrt(Math.max(0, 1 - yExit * yExit));
-          const thetaExit = Math.atan2(yExit - cy, xExit);
+          const thetaExit = Math.atan2(yExit - cy, xExit); // (-pi/2, pi/2)
+          const arcSpan = thetaExit + Math.PI / 2;
+          const L2 = r * arcSpan;
+          const L3 = exitStraightLen;
+          const deflection = arcSpan;
 
-          ctx.beginPath();
-          if (dir === 1) {
-            ctx.arc(toCanvasX(0), toCanvasY(cy), r * R_px, Math.PI / 2, -thetaExit, true);
-          } else {
-            ctx.arc(toCanvasX(0), toCanvasY(cy), r * R_px, -Math.PI / 2, -thetaExit, false);
-          }
-          ctx.stroke();
+          return {
+            type: "tangent_bottom_cut",
+            exitAngleDeg: (deflection * 180) / Math.PI,
+            totalLength: L1 + L2 + L3,
+            samplePoint(sDist) {
+              if (sDist <= L1) {
+                return { x: xStart + sDist, y: -1 };
+              } else if (sDist <= L1 + L2) {
+                const phi = -Math.PI / 2 + (sDist - L1) / r;
+                return {
+                  x: r * Math.cos(phi),
+                  y: cy + r * Math.sin(phi)
+                };
+              } else {
+                const d = sDist - L1 - L2;
+                return {
+                  x: xExit + d * Math.cos(deflection),
+                  y: yExit + d * Math.sin(deflection)
+                };
+              }
+            },
+            drawPath(color, lw) {
+              ctx.save();
+              ctx.strokeStyle = color;
+              ctx.lineWidth = lw;
+              ctx.beginPath();
+              ctx.moveTo(toCanvasX(xStart), toCanvasY(-1));
+              ctx.lineTo(toCanvasX(0), toCanvasY(-1));
+              ctx.stroke();
 
-          const deflection = dir === 1 ? (thetaExit + Math.PI / 2) : (Math.PI / 2 - thetaExit);
-          const arrowAngle = dir === 1 ? deflection : -deflection;
-          if (drawExitArrow) {
-            const ex = toCanvasX(xExit);
-            const ey = toCanvasY(yExit);
-            drawArrow(ex, ey, ex + 55 * Math.cos(arrowAngle), ey - 55 * Math.sin(arrowAngle), color, lineWidth);
-          }
-          ctx.restore();
-          return { exitAngleDeg: (deflection * 180) / Math.PI, exitX: xExit, exitY: yExit };
+              ctx.beginPath();
+              ctx.arc(toCanvasX(0), toCanvasY(cy), r * R_px, Math.PI / 2, -thetaExit, true);
+              ctx.stroke();
+
+              const ex = toCanvasX(xExit);
+              const ey = toCanvasY(yExit);
+              drawArrow(ex, ey, ex + L3 * R_px * Math.cos(deflection), ey - L3 * R_px * Math.sin(deflection), color, lw);
+              ctx.restore();
+            }
+          };
         }
       }
 
@@ -337,172 +421,252 @@
       const xA = -Math.sqrt(1 - y0 * y0);
       const yA = y0;
       const xC = xA;
-      const yC = yA + dir * r;
+      const yC = yA + r;
 
-      // Εισερχόμενο οριζόντιο τμήμα
-      ctx.beginPath();
-      ctx.moveTo(toCanvasX(-1.9), toCanvasY(yA));
-      ctx.lineTo(toCanvasX(xA), toCanvasY(yA));
-      ctx.stroke();
-
-      // Υπολογισμός γωνίας εξόδου στο σύστημα συμμετρίας
-      const yC_eff = y0_eff + r;
-      let exitPhiEff = -Math.PI / 2;
+      let exitPhi = -Math.PI / 2;
       const step = 0.002;
       for (let phi = -Math.PI / 2 + step; phi <= 1.5 * Math.PI; phi += step) {
         const px = xC + r * Math.cos(phi);
-        const py = yC_eff + r * Math.sin(phi);
+        const py = yC + r * Math.sin(phi);
         if (px * px + py * py >= 1) {
-          exitPhiEff = phi;
+          exitPhi = phi;
           break;
         }
       }
 
-      const deflection = exitPhiEff + Math.PI / 2; // πάντα θετική γωνία εκτροπής [0, pi]
-      const exitPhi = dir === 1 ? exitPhiEff : -exitPhiEff;
       const xExit = xC + r * Math.cos(exitPhi);
       const yExit = yC + r * Math.sin(exitPhi);
+      const arcSpan = exitPhi + Math.PI / 2;
+      const deflection = arcSpan;
 
-      ctx.beginPath();
-      if (dir === 1) {
-        ctx.arc(toCanvasX(xC), toCanvasY(yC), r * R_px, Math.PI / 2, -exitPhi, true);
-      } else {
-        ctx.arc(toCanvasX(xC), toCanvasY(yC), r * R_px, -Math.PI / 2, -exitPhi, false);
-      }
-      ctx.stroke();
+      const L1 = xA - xStart;
+      const L2 = r * arcSpan;
+      const L3 = exitStraightLen;
 
-      if (drawExitArrow) {
-        const ex = toCanvasX(xExit);
-        const ey = toCanvasY(yExit);
-        const arrowAngle = dir === 1 ? deflection : -deflection;
-        drawArrow(ex, ey, ex + 58 * Math.cos(arrowAngle), ey - 58 * Math.sin(arrowAngle), color, lineWidth);
-      }
-
-      ctx.restore();
       return {
+        type: "interior",
         exitAngleDeg: (deflection * 180) / Math.PI,
-        exitX: xExit,
-        exitY: yExit,
-        xA, yA, xC, yC
+        xA, yA, xC, yC,
+        totalLength: L1 + L2 + L3,
+        samplePoint(sDist) {
+          if (sDist <= L1) {
+            return { x: xStart + sDist, y: yA };
+          } else if (sDist <= L1 + L2) {
+            const phi = -Math.PI / 2 + (sDist - L1) / r;
+            return {
+              x: xC + r * Math.cos(phi),
+              y: yC + r * Math.sin(phi)
+            };
+          } else {
+            const d = sDist - L1 - L2;
+            return {
+              x: xExit + d * Math.cos(deflection),
+              y: yExit + d * Math.sin(deflection)
+            };
+          }
+        },
+        drawPath(color, lw) {
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(toCanvasX(xStart), toCanvasY(yA));
+          ctx.lineTo(toCanvasX(xA), toCanvasY(yA));
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(toCanvasX(xC), toCanvasY(yC), r * R_px, Math.PI / 2, -exitPhi, true);
+          ctx.stroke();
+
+          const ex = toCanvasX(xExit);
+          const ey = toCanvasY(yExit);
+          drawArrow(ex, ey, ex + L3 * R_px * Math.cos(deflection), ey - L3 * R_px * Math.sin(deflection), color, lw);
+          ctx.restore();
+        }
       };
     }
 
-    function render() {
+    function renderFrame(timestamp) {
+      if (lastTimestamp === null) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
       const v = parseFloat(speedSlider.value);
       const B = parseFloat(fieldSlider.value);
       const r = v / B;
-      const y0 = parseFloat(y0Slider.value);
+      const y0Raw = parseFloat(y0Slider.value);
+
+      if (isPlaying) {
+        // Η ταχύτητα των κινούμενων ηλεκτρονίων είναι ανάλογη του v
+        simTime += dt * v * 1.15;
+      }
 
       speedVal.textContent = v.toFixed(2);
       fieldVal.textContent = B.toFixed(2);
-      y0Val.textContent = `${y0.toFixed(2)} R`;
+      y0Val.textContent = `${y0Raw.toFixed(2)} R`;
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       // 1. Άξονες συντεταγμένων
       drawArrow(40, originY, canvas.width - 25, originY, "#94a3b8", 1.2);
-      drawArrow(originX, canvas.height - 25, originX, 25, "#94a3b8", 1.2);
+      drawArrow(originX, canvas.height - 20, originX, 20, "#94a3b8", 1.2);
       ctx.fillStyle = "#334155";
       ctx.font = "13px sans-serif";
       ctx.fillText("x", canvas.width - 20, originY - 8);
-      ctx.fillText("y", originX + 10, 32);
+      ctx.fillText("y", originX + 10, 28);
 
       // 2. Κυκλικό μαγνητικό πεδίο (διακεκομμένη περίμετρος)
       ctx.save();
-      ctx.fillStyle = fieldDir === 1 ? "rgba(14, 165, 233, 0.08)" : "rgba(249, 115, 22, 0.08)";
+      ctx.fillStyle = fieldDir === 1 ? "rgba(14, 165, 233, 0.08)" : "rgba(244, 63, 94, 0.06)";
       ctx.beginPath();
       ctx.arc(originX, originY, R_px, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = "#1d4ed8";
+      ctx.strokeStyle = fieldDir === 1 ? "#1d4ed8" : "#be123c";
       ctx.lineWidth = 2;
-      ctx.setLineDash([7, 5]);
+      ctx.setLineDash([6, 4]);
       ctx.beginPath();
       ctx.arc(originX, originY, R_px, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
 
-      // Σύμβολα πεδίου B (⊙ προς τα έξω ή ⊗ προς τα μέσα)
-      const symbols = [[-0.5, 0.45], [-0.5, -0.45], [0.5, 0.45], [-0.3, 0.72], [0, -0.65], [0.45, 0], [-0.45, 0], [0, 0.55]];
-      symbols.forEach(([dx, dy]) => {
+      // Σύμβολα πεδίου B: ⊙ (προς τα έξω) ή ⊗ (προς τα μέσα)
+      const dots = [[-0.5, 0.45], [-0.5, -0.45], [0.5, 0.45], [-0.3, 0.72], [0, -0.65], [0.45, 0], [-0.45, 0], [0, 0.55]];
+      const symColor = fieldDir === 1 ? "rgba(29, 78, 216, 0.65)" : "rgba(190, 18, 60, 0.65)";
+      dots.forEach(([dx, dy]) => {
         const px = toCanvasX(dx);
         const py = toCanvasY(dy);
-        ctx.strokeStyle = "rgba(29, 78, 216, 0.55)";
-        ctx.fillStyle = "rgba(29, 78, 216, 0.75)";
+        ctx.save();
+        ctx.strokeStyle = symColor;
+        ctx.fillStyle = symColor;
         ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+        ctx.stroke();
 
         if (fieldDir === 1) {
-          // Τελεία σε κύκλο (⊙)
-          ctx.beginPath();
-          ctx.arc(px, py, 5, 0, Math.PI * 2);
-          ctx.stroke();
           ctx.beginPath();
           ctx.arc(px, py, 1.8, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          // Σταυρός (× / ⊗)
-          const s = 3.8;
+          const d = 3.2;
           ctx.beginPath();
-          ctx.moveTo(px - s, py - s);
-          ctx.lineTo(px + s, py + s);
-          ctx.moveTo(px - s, py + s);
-          ctx.lineTo(px + s, py - s);
+          ctx.moveTo(px - d, py - d);
+          ctx.lineTo(px + d, py + d);
+          ctx.moveTo(px - d, py + d);
+          ctx.lineTo(px + d, py - d);
           ctx.stroke();
         }
+        ctx.restore();
       });
 
-      ctx.fillStyle = "#1e40af";
+      ctx.fillStyle = fieldDir === 1 ? "#1e40af" : "#9f1239";
       ctx.font = "bold 13px sans-serif";
-      ctx.fillText(fieldDir === 1 ? "B (⊙)" : "B (⊗)", toCanvasX(0.45), toCanvasY(-0.55));
+      ctx.fillText(fieldDir === 1 ? "B (⊙)" : "B (⊗)", toCanvasX(0.42), toCanvasY(-0.55));
 
-      // 3. Πλήρης δέσμη & κόκκινες οριακές ακτίνες
+      // Συλλογή όλων των ενεργών τροχιών (για σχεδίαση και κίνηση ηλεκτρονίων)
+      const activeRays = [];
+
       if (beamToggle.checked) {
         const ys = [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75];
         ys.forEach((yy) => {
-          traceRay(yy, r, fieldDir, "rgba(13, 148, 136, 0.45)", 1.6, true);
+          activeRays.push({
+            geom: computeRayGeometry(fieldDir * yy, r),
+            strokeColor: "rgba(13, 148, 136, 0.48)",
+            electronColor: "#0d9488",
+            lw: 1.6,
+            electronRadius: 3.6,
+            phaseOffset: (yy + 1) * 0.45
+          });
         });
-        // Οριακές ακτίνες με έντονο κόκκινο χρώμα
-        traceRay(1.0, r, fieldDir, "#dc2626", 2.5, true);
-        traceRay(-1.0, r, fieldDir, "#dc2626", 2.5, true);
+        // Δύο οριακές ακτίνες με έντονο κόκκινο χρώμα
+        activeRays.push({
+          geom: computeRayGeometry(1.0, r),
+          strokeColor: "#dc2626",
+          electronColor: "#dc2626",
+          lw: 2.4,
+          electronRadius: 4.3,
+          phaseOffset: 0.2
+        });
+        activeRays.push({
+          geom: computeRayGeometry(-1.0, r),
+          strokeColor: "#dc2626",
+          electronColor: "#dc2626",
+          lw: 2.4,
+          electronRadius: 4.3,
+          phaseOffset: 0.9
+        });
       }
 
-      // 4. Επιλεγμένη μεμονωμένη ακτίνα & Ρόμβος
-      let selectedInfo = null;
+      let selectedGeom = null;
       if (singleRayToggle.checked) {
-        selectedInfo = traceRay(y0, r, fieldDir, "#7c3aed", 3.0, true);
-
-        if (rhombusToggle.checked && Math.abs(y0) < 0.999) {
-          const { xA, yA, xC, yC } = selectedInfo;
-          const pO = [toCanvasX(0), toCanvasY(0)];
-          const pA = [toCanvasX(xA), toCanvasY(yA)];
-          const pC = [toCanvasX(xC), toCanvasY(yC)];
-          const pE = [toCanvasX(0), toCanvasY(fieldDir * 1)];
-
-          ctx.save();
-          ctx.strokeStyle = "#0f766e";
-          ctx.lineWidth = 1.6;
-          ctx.setLineDash([4, 4]);
-          ctx.beginPath();
-          ctx.moveTo(pO[0], pO[1]);
-          ctx.lineTo(pA[0], pA[1]);
-          ctx.lineTo(pC[0], pC[1]);
-          ctx.lineTo(pE[0], pE[1]);
-          ctx.closePath();
-          ctx.stroke();
-          ctx.restore();
-
-          // Σημεία A και C
-          ctx.fillStyle = "#0f172a";
-          ctx.beginPath(); ctx.arc(pA[0], pA[1], 4, 0, Math.PI * 2); ctx.fill();
-          ctx.fillText("A", pA[0] - 14, pA[1] + (fieldDir === 1 ? 14 : -6));
-
-          ctx.fillStyle = "#7c3aed";
-          ctx.beginPath(); ctx.arc(pC[0], pC[1], 4.5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillText("C", pC[0] - 14, pC[1] + (fieldDir === 1 ? -6 : 14));
-        }
+        selectedGeom = computeRayGeometry(fieldDir * y0Raw, r);
+        activeRays.push({
+          geom: selectedGeom,
+          strokeColor: "#7c3aed",
+          electronColor: "#7c3aed",
+          lw: 3.0,
+          electronRadius: 5.0,
+          phaseOffset: 0.0
+        });
       }
 
-      // 5. Σημείο O(0,0) και Σημείο Εστίασης E(0, ±R)
+      // 3. Σχεδίαση γραμμών τροχιάς με κατοπτρισμό y -> fieldDir * y
+      ctx.save();
+      if (fieldDir === -1) {
+        ctx.translate(0, 2 * originY);
+        ctx.scale(1, -1);
+      }
+      activeRays.forEach((ray) => {
+        ray.geom.drawPath(ray.strokeColor, ray.lw);
+      });
+      ctx.restore();
+
+      // 4. Σχεδίαση ρόμβου OACE & σημείων A, C (χωρίς αναποδογυρισμένα γράμματα)
+      if (singleRayToggle.checked && selectedGeom && rhombusToggle.checked && Math.abs(y0Raw) < 0.999) {
+        const { xA, yA, xC, yC } = selectedGeom;
+        const pO = [toCanvasX(0), toCanvasY(0)];
+        const pA = [toCanvasX(xA), toCanvasY(fieldDir * yA)];
+        const pC = [toCanvasX(xC), toCanvasY(fieldDir * yC)];
+        const pE = [toCanvasX(0), toCanvasY(fieldDir * 1)];
+
+        ctx.save();
+        ctx.strokeStyle = "#0f766e";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pO[0], pO[1]);
+        ctx.lineTo(pA[0], pA[1]);
+        ctx.lineTo(pC[0], pC[1]);
+        ctx.lineTo(pE[0], pE[1]);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 12px sans-serif";
+        ctx.beginPath(); ctx.arc(pA[0], pA[1], 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillText("A", pA[0] - 15, pA[1] + (fieldDir === 1 ? 14 : -6));
+
+        ctx.fillStyle = "#7c3aed";
+        ctx.beginPath(); ctx.arc(pC[0], pC[1], 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillText("C", pC[0] - 15, pC[1] + (fieldDir === 1 ? -6 : 15));
+      }
+
+      // 5. Κινούμενα ηλεκτρόνια πάνω σε ΚΑΘΕ εμφανιζόμενη τροχιά
+      const spacing = 1.25; // απόσταση διαδοχικών ηλεκτρονίων πάνω στην ίδια ακτίνα (σε μονάδες R)
+      activeRays.forEach((ray) => {
+        const L = ray.geom.totalLength;
+        const shift = (simTime + ray.phaseOffset) % spacing;
+        for (let s = shift; s <= L; s += spacing) {
+          const pt = ray.geom.samplePoint(s);
+          const cx = toCanvasX(pt.x);
+          const cy = toCanvasY(fieldDir * pt.y);
+          drawElectronDot(cx, cy, ray.electronColor, ray.electronRadius);
+        }
+      });
+
+      // 6. Σημεία O(0,0) και εστίασης E(0, +R) ή E'(0, -R)
       ctx.fillStyle = "#0f172a";
       ctx.beginPath(); ctx.arc(originX, originY, 4, 0, Math.PI * 2); ctx.fill();
       ctx.font = "bold 13px sans-serif";
@@ -513,54 +677,49 @@
       ctx.fillStyle = "#dc2626";
       ctx.beginPath(); ctx.arc(ex, ey, 5.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#0f172a";
-      ctx.fillText(
-        fieldDir === 1 ? "E(0, +R)" : "E'(0, -R)",
-        ex + 8,
-        fieldDir === 1 ? ey - 8 : ey + 16
-      );
+      const focusLabel = fieldDir === 1 ? "E(0, +R)" : "E'(0, -R)";
+      ctx.fillText(focusLabel, ex + 8, fieldDir === 1 ? ey - 8 : ey + 16);
 
-      // 6. Ενημέρωση πίνακα ενδείξεων
+      // 7. Ενημέρωση πίνακα ενδείξεων
       const isFocused = Math.abs(r - 1.0) < 0.015;
-      const focusLabel = fieldDir === 1 ? "Εστίαση στο E(0, +R)" : "Εστίαση στο E'(0, -R)";
       const badge = isFocused
-        ? `<span class="badge-focus focused">${focusLabel}</span>`
+        ? `<span class="badge-focus focused">Εστίαση στο ${focusLabel}</span>`
         : `<span class="badge-focus unfocused">Εκτός εστίασης</span>`;
 
       let extraHtml = "";
-      if (singleRayToggle.checked && selectedInfo) {
-        const dirText = fieldDir === 1 ? "προς τα πάνω" : "προς τα κάτω";
-        extraHtml = `<br/>Γωνία εκτροπής ακτίνας: <strong>${selectedInfo.exitAngleDeg.toFixed(1)}°</strong> (${dirText})`;
+      if (singleRayToggle.checked && selectedGeom) {
+        const dirWord = fieldDir === 1 ? "άνω" : "κάτω";
+        extraHtml = `<br/>Γωνία εκτροπής (${dirWord}): <strong>${selectedGeom.exitAngleDeg.toFixed(1)}°</strong>`;
       }
 
       statusBox.innerHTML = `Κατάσταση: ${badge}<br/>Ακτίνα καμπυλότητας: <strong>r = ${r.toFixed(2)} R</strong>${extraHtml}`;
+
+      requestAnimationFrame(renderFrame);
     }
-
-    btnOut.addEventListener("click", () => {
-      fieldDir = 1;
-      btnOut.classList.add("active");
-      btnIn.classList.remove("active");
-      render();
-    });
-
-    btnIn.addEventListener("click", () => {
-      fieldDir = -1;
-      btnIn.classList.add("active");
-      btnOut.classList.remove("active");
-      render();
-    });
 
     focusBtn.addEventListener("click", () => {
       speedSlider.value = "1.00";
       fieldSlider.value = "1.00";
-      render();
     });
 
-    [speedSlider, fieldSlider, y0Slider, singleRayToggle, rhombusToggle, beamToggle].forEach((el) => {
-      el.addEventListener("input", render);
-      el.addEventListener("change", render);
+    playPauseBtn.addEventListener("click", () => {
+      isPlaying = !isPlaying;
+      playPauseBtn.textContent = isPlaying ? "Παύση (⏸)" : "Συνέχεια (▶)";
     });
 
-    render();
+    dirOutBtn.addEventListener("click", () => {
+      fieldDir = 1;
+      dirOutBtn.classList.add("active");
+      dirInBtn.classList.remove("active");
+    });
+
+    dirInBtn.addEventListener("click", () => {
+      fieldDir = -1;
+      dirInBtn.classList.add("active");
+      dirOutBtn.classList.remove("active");
+    });
+
+    requestAnimationFrame(renderFrame);
   </script>
 </body>
 </html>
